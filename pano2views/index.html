@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<!--
+  © 2026 Epic Games, Inc. RealityScan® is a trademark of Epic Games, Inc.
+  This tool is provided under the RealityScan End User License Agreement:
+  https://www.realityscan.com/eula
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>pano2views — convert 360 panoramas to flat views</title>
+<style>
+:root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #d8dde3;
+    --text: #1a1f2b;
+    --muted: #5a6473;
+    --accent: #2c6df1;
+    --accent-hover: #1a55cf;
+    --error: #c0392b;
+    --success: #2c8a4d;
+}
+* { box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 32px 16px;
+    line-height: 1.5;
+}
+.container { max-width: 720px; margin: 0 auto; }
+h1 { font-size: 28px; margin: 0 0 4px 0; }
+.tagline { color: var(--muted); margin: 0 0 24px 0; }
+.privacy {
+    background: #eaf5ee; color: var(--success); border: 1px solid #b8dcc6;
+    padding: 10px 14px; border-radius: 6px; font-size: 14px; margin: 0 0 24px 0;
+}
+.privacy strong { font-weight: 600; }
+.card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px; margin-bottom: 16px;
+}
+.drop-zone {
+    border: 2px dashed var(--border); border-radius: 8px;
+    padding: 36px 20px; text-align: center;
+    background: var(--card);
+    transition: border-color 0.15s, background 0.15s;
+}
+.drop-zone:hover, .drop-zone.dragging {
+    border-color: var(--accent); background: #f0f5ff;
+}
+.drop-zone p { margin: 4px 0; color: var(--muted); }
+.drop-zone p.main { color: var(--text); font-size: 16px; font-weight: 500; }
+.picker-row {
+    display: flex; gap: 10px; justify-content: center; margin-top: 12px;
+}
+.picker-btn {
+    background: white; color: var(--accent);
+    border: 1px solid var(--accent); border-radius: 4px;
+    padding: 8px 16px; font-size: 14px; cursor: pointer;
+    font-family: inherit;
+}
+.picker-btn:hover { background: #f0f5ff; }
+#fileInput, #folderInput { display: none; }
+
+.file-summary {
+    margin-top: 14px; font-size: 14px; font-weight: 500;
+    display: flex; justify-content: space-between; align-items: center;
+}
+.file-list {
+    list-style: none; padding: 0; margin: 8px 0 0 0;
+    font-size: 13px; color: var(--muted);
+    max-height: 180px; overflow-y: auto;
+}
+.file-list li {
+    padding: 3px 0; font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    word-break: break-all;
+}
+.clear-btn {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--muted); border-radius: 4px; padding: 4px 10px;
+    font-size: 12px; cursor: pointer; font-family: inherit;
+}
+.clear-btn:hover { color: var(--error); border-color: var(--error); }
+
+label.field-label {
+    display: block; font-weight: 500; margin-bottom: 4px; font-size: 14px;
+}
+.field { margin-bottom: 16px; }
+.field-desc { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.fov-row {
+    display: flex; gap: 12px; align-items: center;
+}
+.fov-row input[type="range"] { flex: 1; }
+.fov-value {
+    min-width: 48px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 15px; text-align: right;
+}
+select {
+    width: 100%; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 4px;
+    background: white; color: var(--text);
+    font-family: inherit; font-size: 15px;
+}
+
+button.primary {
+    background: var(--accent); color: white; border: none; border-radius: 4px;
+    padding: 10px 20px; font-weight: 500; cursor: pointer;
+    width: 100%; font-family: inherit; font-size: 15px;
+}
+button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+button.primary:disabled { background: #b9c2d3; cursor: not-allowed; }
+
+.progress { display: none; margin-top: 16px; }
+.progress-bar-bg {
+    background: #e4e8ee; border-radius: 999px; height: 8px; overflow: hidden;
+}
+.progress-bar {
+    background: var(--accent); height: 100%; width: 0%; transition: width 0.2s;
+}
+.progress-text {
+    font-size: 13px; color: var(--muted); margin-top: 6px; text-align: center;
+    word-break: break-all;
+}
+.download-box {
+    display: none; background: #eaf5ee; border: 1px solid #b8dcc6;
+    padding: 16px; border-radius: 6px; margin-top: 16px; text-align: center;
+}
+.download-link {
+    display: inline-block; background: var(--success); color: white;
+    padding: 10px 20px; border-radius: 4px; text-decoration: none;
+    font-weight: 500; margin-top: 8px;
+}
+.download-link:hover { background: #237040; }
+.error-box {
+    display: none; background: #fbeae7; border: 1px solid #f0c4bc;
+    color: var(--error); padding: 12px 14px; border-radius: 6px;
+    margin-top: 12px; font-size: 14px;
+}
+.multi-notice {
+    display: none; background: #fff8e1; border: 1px solid #ffd866;
+    color: #6e4f00; padding: 12px 14px; border-radius: 6px;
+    margin-top: 12px; font-size: 14px; line-height: 1.45;
+}
+.multi-notice strong { color: #4a3500; font-weight: 600; }
+.progress-label {
+    font-weight: 600; font-size: 14px; text-align: center;
+    color: var(--text); margin-bottom: 6px;
+}
+footer {
+    text-align: center; color: var(--muted); font-size: 12px; margin-top: 32px;
+}
+footer .disclaimer {
+    margin: 10px auto 0; max-width: 520px; font-size: 11px;
+    color: var(--muted); line-height: 1.5;
+    border-top: 1px solid var(--border); padding-top: 10px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>pano2views</h1>
+    <p class="tagline">Convert 360 equirectangular panoramas — or video frames — to six flat cube faces.</p>
+
+    <div class="privacy">
+        <strong>Private:</strong> images never leave your device. All conversion runs in your browser using your GPU.
+    </div>
+
+    <div class="card">
+        <div class="drop-zone" id="dropZone">
+            <p class="main">Drop images, videos, or a folder here</p>
+            <p>JPG, PNG, MP4, MOV</p>
+        </div>
+        <div class="picker-row">
+            <button type="button" class="picker-btn" id="pickFilesBtn">Choose files</button>
+            <button type="button" class="picker-btn" id="pickFolderBtn">Choose folder</button>
+        </div>
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple>
+        <input type="file" id="folderInput" webkitdirectory directory multiple>
+        <div class="file-summary">
+            <span id="fileSummary"></span>
+            <button class="clear-btn" id="clearBtn" style="display:none;">clear</button>
+        </div>
+        <ul class="file-list" id="fileList"></ul>
+        <div class="multi-notice" id="multiPartNotice"></div>
+    </div>
+
+    <div class="card">
+        <div class="field" id="intervalField" style="display:none;">
+            <label class="field-label" for="intervalInput">Video frame interval</label>
+            <div class="fov-row">
+                <input type="number" id="intervalInput" min="0.1" max="60" step="0.1" value="1" style="flex:1;padding:8px 10px;border:1px solid var(--border);border-radius:4px;font-family:inherit;font-size:15px;">
+                <span class="fov-value">seconds</span>
+            </div>
+            <div class="field-desc">A frame is extracted from each video every N seconds, then converted like an image. Smaller = more frames + slower. Larger = fewer frames. Applies only to video inputs.</div>
+        </div>
+        <div class="field">
+            <label class="field-label" for="outputNameInput">Output name</label>
+            <input type="text" id="outputNameInput" placeholder="auto (from folder/file name)" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:4px;font-family:inherit;font-size:15px;">
+            <div class="field-desc">Base name for the ZIP file(s). Leave blank to derive from the input folder or file name. FOV and part-number suffixes are appended automatically.</div>
+        </div>
+        <div class="field">
+            <label class="field-label" for="fovSlider">Field of view per face</label>
+            <div class="fov-row">
+                <input type="range" id="fovSlider" min="60" max="120" step="5" value="90">
+                <span class="fov-value" id="fovValue">90°</span>
+            </div>
+            <div class="field-desc">90° = standard cubemap (faces tile exactly). Higher = overlap between faces (useful for photogrammetry); lower = gaps.</div>
+        </div>
+        <div class="field">
+            <label class="field-label" for="sizeSelect">Face size (pixels)</label>
+            <select id="sizeSelect">
+                <option value="match" selected>Match source resolution (recommended)</option>
+                <option value="1024">1024</option>
+                <option value="2048">2048</option>
+                <option value="4096">4096</option>
+            </select>
+            <div class="field-desc">Larger faces = sharper but slower. "Match source" preserves the original detail.</div>
+        </div>
+        <div class="field">
+            <label class="field-label" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:normal;">
+                <input type="checkbox" id="writeXmp" checked style="width:auto;margin:0;">
+                <span><strong>Write RealityScan XMP sidecars</strong></span>
+            </label>
+            <div class="field-desc">Adds a tiny <code>.xmp</code> next to each face JPG with fixed calibration (focal from FOV, principal point at 0,0, no distortion, <code>CalibrationPrior=exact</code>). RealityScan reads these on import and won't re-solve the intrinsics. No pose is written — alignment is still free.</div>
+        </div>
+        <button class="primary" id="convertBtn" disabled>Convert</button>
+
+        <div class="progress" id="progress">
+            <div class="progress-label" id="progressLabel" style="display:none;"></div>
+            <div class="progress-bar-bg">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+            <div class="progress-text" id="progressText"></div>
+        </div>
+
+        <div class="error-box" id="errorBox"></div>
+
+        <div class="download-box" id="downloadBox">
+            <p>Your faces are ready.</p>
+            <a class="download-link" id="downloadLink" href="#">Download ZIP</a>
+        </div>
+    </div>
+
+    <footer>
+        pano2views · runs entirely in your browser · WebGL2 + JSZip
+        <p class="disclaimer">
+            This tool was created by Epic Games Slovakia, who doesn't carry any
+            liability in case issues related to the sample occur.<br>
+            © 2026 Epic Games, Inc. RealityScan® is a trademark of Epic Games, Inc.
+            This tool is provided under the RealityScan End User License Agreement:
+            <a href="https://www.realityscan.com/eula">realityscan.com/eula</a>
+        </p>
+    </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="layouts.js"></script>
+<script src="shaders.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
